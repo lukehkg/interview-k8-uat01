@@ -86,11 +86,20 @@ jobs:
       - name: Apply Kubernetes manifests
         run: |
           # Single entry: deploy/kustomization.yaml includes all services under deploy/services/
-          if ! kubectl apply -k ./deploy 2>/dev/null; then
-            echo "Apply failed (webhook TLS on Ingress?) — removing validating webhook and retrying..."
+          # Do not hide first attempt stderr — operators need the real error if webhook/TLS fails.
+          if kubectl apply -k ./deploy; then
+            echo "kubectl apply -k ./deploy succeeded."
+          else
+            FIRST_EXIT=$?
+            echo "::error::First kubectl apply -k ./deploy failed with exit $FIRST_EXIT (output above)."
+            echo "Retrying after removing validating webhook (common fix: aws-load-balancer-controller-ca mismatch)..."
             kubectl delete validatingwebhookconfiguration aws-load-balancer-webhook --ignore-not-found=true
             sleep 5
-            kubectl apply -k ./deploy
+            if ! kubectl apply -k ./deploy; then
+              echo "::error::Retry kubectl apply -k ./deploy also failed."
+              exit 1
+            fi
+            echo "kubectl apply -k ./deploy succeeded after webhook delete."
           fi
 
       - name: Set image on Deployment
