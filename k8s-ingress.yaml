@@ -1,0 +1,27 @@
+# One ALB for the app — created/managed by AWS Load Balancer Controller.
+# Requires: helm install aws-load-balancer-controller (see deploy-eks.yml).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ip-viewer
+  namespace: ip-viewer
+  labels:
+    app: ip-viewer
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    alb.ingress.kubernetes.io/healthcheck-path: /
+    alb.ingress.kubernetes.io/healthcheck-port: traffic-port
+spec:
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ip-viewer
+                port:
+                  number: 80

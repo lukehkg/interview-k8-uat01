@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ip-viewer
+  namespace: ip-viewer
+  labels:
+    app: ip-viewer
+spec:
+  # HPA (k8s-hpa.yaml) adjusts replicas; 2 matches minReplicas
+  replicas: 2
+  selector:
+    matchLabels:
+      app: ip-viewer
+  template:
+    metadata:
+      labels:
+        app: ip-viewer
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: ip-viewer
+      containers:
+        - name: ip-viewer
+          # Image will be injected via GitHub Actions (kubectl set image) or you can hard-code it here.
+          image: YOUR_AWS_ACCOUNT_ID.dkr.ecr.YOUR_AWS_REGION.amazonaws.com/ip-viewer:latest
+          ports:
+            - containerPort: 5000
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 5000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 5000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "256Mi"
+

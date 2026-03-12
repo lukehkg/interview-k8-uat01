@@ -1,0 +1,95 @@
+# Deploy to AWS EKS on push to main/master — repo: https://github.com/lukehkg/txodds-k8-uat01
+name: Build and Deploy to AWS EKS
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch: {}
+
+concurrency:
+  group: deploy-eks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  AWS_REGION: eu-west-2
+  ECR_REPOSITORY: ip-viewer
+  EKS_CLUSTER_NAME: txodds-app01-uat01-eks
+  K8S_NAMESPACE: ip-viewer
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_GITHUB_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build, tag, and push image to Amazon ECR
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          IMAGE_TAG=${GITHUB_SHA::7}
+          IMAGE_URI="$ECR_REGISTRY/${ECR_REPOSITORY}:$IMAGE_TAG"
+          LATEST_URI="$ECR_REGISTRY/${ECR_REPOSITORY}:latest"
+
+          echo "Building image: $IMAGE_URI"
+          docker build -t "$IMAGE_URI" -t "$LATEST_URI" .
+          docker push "$IMAGE_URI"
+          docker push "$LATEST_URI"
+
+          echo "IMAGE_URI=$IMAGE_URI" >> $GITHUB_ENV
+
+      - name: Update kubeconfig for EKS
+        run: |
+          aws eks update-kubeconfig --name "$EKS_CLUSTER_NAME" --region "$AWS_REGION"
+
+      - name: Install AWS Load Balancer Controller
+        env:
+          AWS_LBC_ROLE_ARN: ${{ secrets.AWS_LBC_ROLE_ARN }}
+        run: |
+          if [ -z "$AWS_LBC_ROLE_ARN" ]; then
+            echo "Set GitHub secret AWS_LBC_ROLE_ARN to terraform output alb_controller_role_arn"
+            exit 1
+          fi
+          helm repo add eks https://aws.github.io/eks-charts --force-update
+          helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller \
+            -n kube-system \
+            --set clusterName="$EKS_CLUSTER_NAME" \
+            --set serviceAccount.create=true \
+            --set serviceAccount.name=aws-load-balancer-controller \
+            --set "serviceAccount.annotations.eks\.amazonaws\.com/role-arn=$AWS_LBC_ROLE_ARN" \
+            --wait --timeout 5m
+
+      - name: Apply Kubernetes manifests
+        run: |
+          kubectl apply -f k8s-namespace.yaml
+          kubectl apply -f k8s-deployment.yaml
+          kubectl apply -f k8s-service.yaml
+          kubectl apply -f k8s-ingress.yaml
+          kubectl apply -f k8s-hpa.yaml
+          kubectl apply -f k8s-pdb.yaml
+
+      - name: Set image on Deployment
+        run: |
+          kubectl -n "$K8S_NAMESPACE" set image deployment/ip-viewer ip-viewer="$IMAGE_URI"
+
+      - name: Show Ingress / ALB hostname
+        run: |
+          echo "ALB DNS (wait until ADDRESS is set):"
+          kubectl get ingress -n "$K8S_NAMESPACE" -o wide || true
