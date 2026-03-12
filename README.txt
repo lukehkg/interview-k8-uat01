@@ -42,3 +42,6 @@ Notes
 -----
 - Ingress + AWS Load Balancer Controller = one ALB (no Service LoadBalancer).
 - terraform/EKS_ACCESS_LENS.md — add IAM ARNs for Lens/FreeLens cluster admin.
+
+
+First test deploy 12 Mar 2026
