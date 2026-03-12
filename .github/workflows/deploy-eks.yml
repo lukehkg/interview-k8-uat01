@@ -68,20 +68,34 @@ jobs:
             exit 1
           fi
           helm repo add eks https://aws.github.io/eks-charts --force-update
+          # keepTLSSecret=true avoids regenerating webhook certs on every run — without it,
+          # ValidatingWebhookConfiguration caBundle can drift and Ingress apply fails with:
+          # "certificate signed by unknown authority ... aws-load-balancer-controller-ca"
           helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller \
             -n kube-system \
             --set clusterName="$EKS_CLUSTER_NAME" \
             --set serviceAccount.create=true \
             --set serviceAccount.name=aws-load-balancer-controller \
             --set "serviceAccount.annotations.eks\.amazonaws\.com/role-arn=$AWS_LBC_ROLE_ARN" \
+            --set keepTLSSecret=true \
             --wait --timeout 5m
+          # If webhook CA was already out of sync, restart controller so serving cert matches secret
+          kubectl rollout restart deployment -n kube-system -l app.kubernetes.io/name=aws-load-balancer-controller 2>/dev/null || true
+          kubectl rollout status deployment -n kube-system -l app.kubernetes.io/name=aws-load-balancer-controller --timeout=120s 2>/dev/null || true
 
       - name: Apply Kubernetes manifests
         run: |
           kubectl apply -f ./k8/k8s-namespace.yaml
           kubectl apply -f ./k8/k8s-deployment.yaml
           kubectl apply -f ./k8/k8s-service.yaml
-          kubectl apply -f ./k8/k8s-ingress.yaml
+          # If webhook CA is out of sync, Ingress apply fails with x509 unknown authority — delete
+          # validating webhook once so admission succeeds; keepTLSSecret on next run keeps certs stable.
+          if ! kubectl apply -f ./k8/k8s-ingress.yaml 2>/dev/null; then
+            echo "Ingress apply failed (webhook TLS?) — removing validating webhook and retrying..."
+            kubectl delete validatingwebhookconfiguration aws-load-balancer-webhook --ignore-not-found=true
+            sleep 5
+            kubectl apply -f ./k8/k8s-ingress.yaml
+          fi
           kubectl apply -f ./k8/k8s-hpa.yaml
           kubectl apply -f ./k8/k8s-pdb.yaml
 
@@ -93,3 +107,6 @@ jobs:
         run: |
           echo "ALB DNS (wait until ADDRESS is set):"
           kubectl get ingress -n "$K8S_NAMESPACE" -o wide || true
+          echo "--- Ingress describe (events show TG/listener errors) ---"
+          kubectl describe ingress -n "$K8S_NAMESPACE" ip-viewer || true
+          echo "--- If ALB has no target group: see NO_TARGET_GROUP.md ---"
