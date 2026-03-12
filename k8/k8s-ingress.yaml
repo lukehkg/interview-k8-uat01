@@ -1,5 +1,5 @@
-# ALB + Ingress — instance mode (ALB → node IP:30080 → Service → pod:5000)
-# Use this if ip mode gives 502 / unhealthy targets.
+# ALB → node:30080 → Service:80 → pod:5000 (instance mode)
+# Apply ONLY after aws-load-balancer-controller pods are Running in kube-system.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -16,6 +16,11 @@ metadata:
     alb.ingress.kubernetes.io/healthcheck-port: "30080"
     alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
     alb.ingress.kubernetes.io/success-codes: "200"
+    alb.ingress.kubernetes.io/manage-backend-security-group-rules: "true"
+    alb.ingress.kubernetes.io/healthcheck-interval-seconds: "15"
+    alb.ingress.kubernetes.io/healthcheck-timeout-seconds: "5"
+    alb.ingress.kubernetes.io/healthy-threshold-count: "2"
+    alb.ingress.kubernetes.io/unhealthy-threshold-count: "2"
 spec:
   ingressClassName: alb
   rules:

@@ -1,0 +1,15 @@
+# Alternative: bind the dashboard's default ServiceAccount to cluster-admin.
+# Use only if you cannot patch the deployment to admin-user.
+# Same security warning as rbac-admin-user.yaml — dev/testing only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kubernetes-dashboard-default-cluster-admin
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: default
+    namespace: kubernetes-dashboard

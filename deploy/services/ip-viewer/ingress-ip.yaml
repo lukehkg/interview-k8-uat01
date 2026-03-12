@@ -1,0 +1,30 @@
+# Optional fallback: target-type ip + public subnets. Not in default kustomization.
+# kubectl apply -f deploy/services/ip-viewer/ingress-ip.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ip-viewer
+  namespace: ip-viewer
+  labels:
+    app: ip-viewer
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    alb.ingress.kubernetes.io/healthcheck-path: /
+    alb.ingress.kubernetes.io/healthcheck-port: traffic-port
+    alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
+    alb.ingress.kubernetes.io/manage-backend-security-group-rules: "true"
+    # alb.ingress.kubernetes.io/subnets: subnet-aaaa,subnet-bbbb
+spec:
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ip-viewer
+                port:
+                  number: 80

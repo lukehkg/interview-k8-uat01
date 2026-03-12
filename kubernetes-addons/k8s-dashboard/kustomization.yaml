@@ -1,0 +1,11 @@
+# Dashboard: namespace + RBAC admin user + NodePort Service.
+# Apply official Dashboard manifests first, then:
+#   kubectl apply -k kubernetes-addons/k8s-dashboard
+#
+# ClusterIP variant: use overlay clusterip/ instead (mutually exclusive Service name).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - 00-namespace.yaml
+  - rbac-admin-user.yaml
+  - service-nodeport.yaml

@@ -1,0 +1,13 @@
+# Single service: kubectl apply -k deploy/services/ip-viewer
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+  - hpa.yaml
+  - pdb.yaml
+# Optional (apply manually, not here — same Ingress name):
+#   ingress-health.yaml  — healthcheck /health
+#   ingress-ip.yaml      — target-type ip + subnets

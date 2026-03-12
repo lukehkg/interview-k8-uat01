@@ -6,8 +6,8 @@ metadata:
   labels:
     app: ip-viewer
 spec:
-  # HPA (k8s-hpa.yaml) adjusts replicas; 2 matches minReplicas
-  replicas: 2
+  # HPA minReplicas should match
+  replicas: 1
   selector:
     matchLabels:
       app: ip-viewer
@@ -25,8 +25,7 @@ spec:
               app: ip-viewer
       containers:
         - name: ip-viewer
-          # Image will be injected via GitHub Actions (kubectl set image) or you can hard-code it here.
-          image: YOUR_AWS_ACCOUNT_ID.dkr.ecr.YOUR_AWS_REGION.amazonaws.com/ip-viewer:latest
+          image: 433771477647.dkr.ecr.eu-west-2.amazonaws.com/ip-viewer:latest
           ports:
             - containerPort: 5000
           readinessProbe:

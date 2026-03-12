@@ -85,19 +85,13 @@ jobs:
 
       - name: Apply Kubernetes manifests
         run: |
-          kubectl apply -f ./k8/k8s-namespace.yaml
-          kubectl apply -f ./k8/k8s-deployment.yaml
-          kubectl apply -f ./k8/k8s-service.yaml
-          # If webhook CA is out of sync, Ingress apply fails with x509 unknown authority — delete
-          # validating webhook once so admission succeeds; keepTLSSecret on next run keeps certs stable.
-          if ! kubectl apply -f ./k8/k8s-ingress.yaml 2>/dev/null; then
-            echo "Ingress apply failed (webhook TLS?) — removing validating webhook and retrying..."
+          # Single entry: deploy/kustomization.yaml includes all services under deploy/services/
+          if ! kubectl apply -k ./deploy 2>/dev/null; then
+            echo "Apply failed (webhook TLS on Ingress?) — removing validating webhook and retrying..."
             kubectl delete validatingwebhookconfiguration aws-load-balancer-webhook --ignore-not-found=true
             sleep 5
-            kubectl apply -f ./k8/k8s-ingress.yaml
+            kubectl apply -k ./deploy
           fi
-          kubectl apply -f ./k8/k8s-hpa.yaml
-          kubectl apply -f ./k8/k8s-pdb.yaml
 
       - name: Set image on Deployment
         run: |

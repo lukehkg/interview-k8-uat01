@@ -1,0 +1,46 @@
+# Argo CD UI via same ALB as ip-viewer (shared ALB = same group.name).
+#
+# How sharing works:
+# - Same alb.ingress.kubernetes.io/group.name → one ALB, multiple listener rules.
+# - This Ingress uses a DIFFERENT host so traffic routes by Host header.
+#
+# Before apply:
+# 1) Install Argo CD into namespace argocd (see README.md).
+# 2) Replace argocd.example.com with a hostname whose DNS CNAME points to the ALB
+#    (same ALB as ip-viewer after both Ingresses sync). Or use one ALB DNS with
+#    multiple hosts if you add both records to the same ALB hostname (not typical).
+#    Easiest: create DNS CNAME argocd.yourdomain.com → k8s-ipviewer-....elb.amazonaws.com
+#
+# 3) Argo CD server must allow HTTP from ALB (no TLS from ALB to pod) — patch server
+#    to run with --insecure, or terminate TLS on ALB with ACM (better).
+#
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: argocd-server
+  namespace: argocd
+  annotations:
+    # Same group as k8s-ingress.yaml → shares one ALB (saves cost, one place to open 80/443).
+    alb.ingress.kubernetes.io/group.name: ip-viewer
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    alb.ingress.kubernetes.io/healthcheck-path: /
+    alb.ingress.kubernetes.io/healthcheck-port: traffic-port
+    alb.ingress.kubernetes.io/manage-backend-security-group-rules: "true"
+    # Optional: same public subnets as ip-viewer Ingress if you pin subnets
+    # alb.ingress.kubernetes.io/subnets: subnet-aaa,subnet-bbb
+spec:
+  ingressClassName: alb
+  rules:
+    # CHANGE THIS to a hostname you control; DNS must point to the ALB.
+    - host: argocd.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: argocd-server
+                port:
+                  number: 80

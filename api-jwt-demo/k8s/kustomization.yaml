@@ -1,0 +1,11 @@
+# Deploy api-jwt-demo only:
+#   kubectl apply -k apps/api-jwt-demo/k8s
+# From TXODDS root; or cd apps/api-jwt-demo/k8s && kubectl apply -k .
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - 00-namespace.yaml
+  - deployment.yaml
+  - service-nodeport.yaml
+  - ingress-alb-shared.yaml
+  - ingress-alb-path-docs.yaml

@@ -20,6 +20,12 @@ def get_client_ip() -> str:
     return request.remote_addr or "Unknown"
 
 
+@app.route("/health", methods=["GET"])
+def health():
+    """ALB/K8s probes — return 200 JSON."""
+    return jsonify({"status": "ok"}), 200
+
+
 @app.route("/", methods=["GET"])
 def show_ip():
     client_ip = get_client_ip()

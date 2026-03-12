@@ -1,0 +1,24 @@
+# Dev/testing only — grants cluster-admin to dashboard so the UI can list jobs, pods, etc.
+# After apply, patch the dashboard deployment to use this SA (see README) or login with
+#   kubectl -n kubernetes-dashboard create token admin-user
+#
+# WARNING: cluster-admin on the cluster — do not use in production without tightening.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: admin-user
+  namespace: kubernetes-dashboard
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kubernetes-dashboard-admin-user
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: admin-user
+    namespace: kubernetes-dashboard

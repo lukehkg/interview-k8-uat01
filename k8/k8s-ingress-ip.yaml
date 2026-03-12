@@ -1,0 +1,31 @@
+# Fallback when instance mode creates ALB without target group.
+# Uses target-type: ip (pod IPs). Set subnets to your PUBLIC subnet IDs from terraform output.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ip-viewer
+  namespace: ip-viewer
+  labels:
+    app: ip-viewer
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    alb.ingress.kubernetes.io/healthcheck-path: /
+    alb.ingress.kubernetes.io/healthcheck-port: traffic-port
+    alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
+    alb.ingress.kubernetes.io/manage-backend-security-group-rules: "true"
+    # REQUIRED for ip mode in many setups — replace with terraform output public_subnet_ids
+    # alb.ingress.kubernetes.io/subnets: subnet-aaaa,subnet-bbbb
+spec:
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ip-viewer
+                port:
+                  number: 80

@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-jwt-demo
+  namespace: api-jwt-demo
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: api-jwt-demo
+  template:
+    metadata:
+      labels:
+        app: api-jwt-demo
+    spec:
+      containers:
+        - name: api
+          image: python:3.12-slim
+          imagePullPolicy: IfNotPresent
+          workingDir: /work
+          env:
+            - name: JWT_SECRET
+              value: "demo-k8s-secret"
+            - name: PYTHONPATH
+              value: /work
+          command:
+            - /bin/sh
+            - -c
+            - |
+              pip install -q fastapi==0.115.6 "uvicorn[standard]==0.32.1" PyJWT==2.9.0
+              exec uvicorn main:app --host 0.0.0.0 --port 8080 --app-dir /work
+          ports:
+            - containerPort: 8080
+          volumeMounts:
+            - name: code
+              mountPath: /work/main.py
+              subPath: main.py
+              readOnly: true
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              memory: "512Mi"
+      volumes:
+        - name: code
+          configMap:
+            name: api-jwt-demo-main
+            items:
+              - key: main.py
+                path: main.py

@@ -1,0 +1,14 @@
+# Base only — namespace + NodePort Service (no Ingress).
+# Argo CD server must be installed (helm install argo-cd ...) first.
+#
+#   kubectl apply -k kubernetes-addons/argocd
+#
+# Then apply ONE ingress overlay (same Ingress name across files — mutually exclusive):
+#   kubectl apply -k kubernetes-addons/argocd/overlays/shared-alb-instance
+#   kubectl apply -k kubernetes-addons/argocd/overlays/dedicated-alb
+#   kubectl apply -k kubernetes-addons/argocd/overlays/alb
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - 00-namespace.yaml
+  - service-argocd-server-nodeport.yaml
