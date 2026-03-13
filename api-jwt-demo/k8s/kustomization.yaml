@@ -1,8 +1,18 @@
 # Deploy api-jwt-demo only:
-#   kubectl apply -k apps/api-jwt-demo/k8s
-# From TXODDS root; or cd apps/api-jwt-demo/k8s && kubectl apply -k .
+#   kubectl apply -k api-jwt-demo/k8s
+# From repo root; or cd api-jwt-demo/k8s && kubectl apply -k .
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+namespace: api-jwt-demo
+
+generatorOptions:
+  disableNameSuffixHash: true
+
+configMapGenerator:
+  - name: api-jwt-demo-main
+    files:
+      - main.py
+
 resources:
   - 00-namespace.yaml
   - deployment.yaml
