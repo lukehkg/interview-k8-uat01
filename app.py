@@ -37,7 +37,7 @@ def show_ip():
         f"""
         <html>
             <head>
-                <title>Your IP</title>
+                <title>Your IP ver1.0</title>
                 <style>
                     body {{
                         font-family: Arial, sans-serif;
