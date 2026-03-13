@@ -15,6 +15,7 @@ configMapGenerator:
 
 resources:
   - 00-namespace.yaml
+  - ingressclass-alb.yaml
   - deployment.yaml
   - service-nodeport.yaml
   - ingress-alb-shared.yaml

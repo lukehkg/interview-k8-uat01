@@ -1,0 +1,10 @@
+# Required once per cluster: AWS Load Balancer Controller uses this to reconcile Ingress.
+# Without it, Ingress shows "IngressClass.networking.k8s.io \"alb\" not found".
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: alb
+  annotations:
+    ingressclass.kubernetes.io/is-default-class: "true"
+spec:
+  controller: ingress.k8s.aws/alb
