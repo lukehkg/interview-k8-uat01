@@ -1,8 +1,10 @@
 # Single service: kubectl apply -k deploy/services/ip-viewer
+# IngressClass "alb" is required once per cluster so the AWS LB controller creates the ALB.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - namespace.yaml
+  - ingressclass-alb.yaml
   - deployment.yaml
   - service.yaml
   - ingress.yaml

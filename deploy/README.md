@@ -2,6 +2,8 @@
 
 **From repo root (TXODDS):** see **[ADMIN-DEPLOY.md](../../ADMIN-DEPLOY.md)** for copy-paste commands per service.
 
+**Ingress shows no ADDRESS?** The cluster must have **IngressClass `alb`** (controller: `ingress.k8s.aws/alb`). It is now included in `deploy/services/ip-viewer/ingressclass-alb.yaml`. If you applied before adding it, run once: `kubectl apply -f deploy/services/ip-viewer/ingressclass-alb.yaml`, then wait 2–5 min or check **EC2 → Load balancers** (region eu-west-2) for the ALB DNS.
+
 ## One command — all services
 
 ```bash
