@@ -1,0 +1,47 @@
+# Deploy api-jwt-demo only (no image build; uses ConfigMap + public image).
+# Run manually from Actions → Deploy api-jwt-demo → Run workflow.
+name: Deploy api-jwt-demo
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: deploy-api-jwt-demo-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  AWS_REGION: eu-west-2
+  EKS_CLUSTER_NAME: txodds-app01-uat01-eks
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_GITHUB_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Update kubeconfig for EKS
+        run: aws eks update-kubeconfig --name "$EKS_CLUSTER_NAME" --region "$AWS_REGION"
+
+      - name: Apply api-jwt-demo manifests
+        run: |
+          if kubectl apply -k ./api-jwt-demo/k8s; then
+            echo "kubectl apply -k ./api-jwt-demo/k8s succeeded."
+          else
+            echo "::error::kubectl apply failed. Ensure AWS Load Balancer Controller is installed (e.g. run Deploy ip-viewer once)."
+            exit 1
+          fi
+
+      - name: Show resources
+        run: |
+          kubectl get all,ingress -n api-jwt-demo -o wide || true

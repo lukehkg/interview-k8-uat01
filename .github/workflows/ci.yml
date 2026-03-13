@@ -1,15 +1,17 @@
-# Optional: build check on PRs without deploying — repo: lukehkg/txodds-k8-uat01
+# CI: build check on PRs / non-main pushes. Validates ip-viewer app (root Dockerfile).
+# Other services (api-jwt-demo, addons) are deploy-only; use their workflows to deploy.
 name: CI
 
 on:
   pull_request:
-    branches:
-      - main
-      - master
+    branches: [main, master]
+    paths:
+      - 'app.py'
+      - 'Dockerfile'
+      - 'requirements.txt'
+      - 'deploy/**'
   push:
-    branches-ignore:
-      - main
-      - master
+    branches-ignore: [main, master]
 
 jobs:
   docker-build:
@@ -17,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Docker build (no push)
+      - name: Docker build ip-viewer (no push)
         run: docker build -t ip-viewer:ci .
 
       - name: Python sanity (optional)

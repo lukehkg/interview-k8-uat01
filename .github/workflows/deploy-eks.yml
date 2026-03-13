@@ -1,11 +1,16 @@
-# Deploy to AWS EKS on push to main/master — repo: https://github.com/lukehkg/txodds-k8-uat01
-name: Build and Deploy to AWS EKS
+# Deploy all services defined under deploy/ (currently ip-viewer) to EKS on push or manual.
+# For single-service deploy/cleanup use: Deploy ip-viewer, Deploy api-jwt-demo, Deploy k8s-dashboard,
+# Deploy argocd, or Cleanup service on EKS (manual, choose service).
+name: Build and Deploy to AWS EKS (all from deploy/)
 
 on:
   push:
-    branches:
-      - main
-      - master
+    branches: [main, master]
+    paths:
+      - 'app.py'
+      - 'Dockerfile'
+      - 'requirements.txt'
+      - 'deploy/**'
   workflow_dispatch: {}
 
 concurrency:

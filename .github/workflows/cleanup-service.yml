@@ -1,0 +1,87 @@
+# Fully cleanup a specific service on EKS: delete Ingress (and ALB), namespace, and fix stuck Terminating.
+# Run manually from Actions → Cleanup service on EKS → Run workflow → choose service.
+name: Cleanup service on EKS
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: 'Service to remove'
+        required: true
+        type: choice
+        options:
+          - ip-viewer
+          - api-jwt-demo
+          - kubernetes-dashboard
+          - argocd
+        default: ip-viewer
+
+concurrency:
+  group: cleanup-${{ github.ref }}-${{ inputs.service }}
+  cancel-in-progress: true
+
+env:
+  AWS_REGION: eu-west-2
+  EKS_CLUSTER_NAME: txodds-app01-uat01-eks
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_GITHUB_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Update kubeconfig for EKS
+        run: aws eks update-kubeconfig --name "$EKS_CLUSTER_NAME" --region "$AWS_REGION"
+
+      - name: Delete ClusterRoleBindings (kubernetes-dashboard)
+        if: inputs.service == 'kubernetes-dashboard'
+        run: |
+          kubectl delete clusterrolebinding kubernetes-dashboard-admin-user --ignore-not-found=true
+          kubectl get clusterrolebinding -o name | grep -E 'dashboard|kubernetes-dashboard' | xargs -r kubectl delete --ignore-not-found=true || true
+
+      - name: Remove Ingress finalizers and delete Ingresses
+        env:
+          NS: ${{ inputs.service }}
+        run: |
+          for ing in $(kubectl get ingress -n "$NS" -o name 2>/dev/null); do
+            echo "Patching finalizers off $ing"
+            kubectl get "$ing" -n "$NS" -o json | jq 'del(.metadata.finalizers)' | kubectl replace -f - 2>/dev/null || true
+          done
+          kubectl delete ingress -n "$NS" --all --ignore-not-found=true --wait=false
+          sleep 5
+
+      - name: Delete namespace
+        env:
+          NS: ${{ inputs.service }}
+        run: kubectl delete namespace "$NS" --ignore-not-found=true --timeout=60s || true
+
+      - name: Force-finalize stuck namespace
+        env:
+          NS: ${{ inputs.service }}
+        run: |
+          if kubectl get namespace "$NS" 2>/dev/null | grep -q Terminating; then
+            echo "Namespace $NS stuck Terminating; removing finalizers..."
+            kubectl get namespace "$NS" -o json | jq 'del(.spec.finalizers)' > /tmp/ns.json
+            kubectl replace --raw "/api/v1/namespaces/$NS/finalize" -f /tmp/ns.json
+            echo "Finalize sent. Namespace should clear shortly."
+          else
+            echo "Namespace $NS not found or not Terminating."
+          fi
+
+      - name: Summary
+        env:
+          NS: ${{ inputs.service }}
+        run: |
+          echo "Cleanup requested for: $NS"
+          kubectl get namespace "$NS" 2>/dev/null && echo "Namespace still present (may be Terminating)" || echo "Namespace removed."

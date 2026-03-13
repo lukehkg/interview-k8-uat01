@@ -1,0 +1,41 @@
+# Deploy Argo CD addon (namespace + NodePort service).
+# Run manually from Actions → Deploy argocd → Run workflow.
+# Argo CD server must be installed (e.g. helm install) first; this applies our manifests.
+name: Deploy argocd
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: deploy-argocd-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  AWS_REGION: eu-west-2
+  EKS_CLUSTER_NAME: txodds-app01-uat01-eks
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_GITHUB_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Update kubeconfig for EKS
+        run: aws eks update-kubeconfig --name "$EKS_CLUSTER_NAME" --region "$AWS_REGION"
+
+      - name: Apply argocd manifests
+        run: kubectl apply -k ./kubernetes-addons/argocd
+
+      - name: Show resources
+        run: kubectl get all -n argocd -o wide || true

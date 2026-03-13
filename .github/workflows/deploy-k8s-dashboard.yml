@@ -1,0 +1,41 @@
+# Deploy Kubernetes Dashboard addon only.
+# Run manually from Actions → Deploy k8s-dashboard → Run workflow.
+# Note: Apply official Dashboard manifests first; this adds namespace, RBAC, NodePort service.
+name: Deploy k8s-dashboard
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: deploy-k8s-dashboard-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  AWS_REGION: eu-west-2
+  EKS_CLUSTER_NAME: txodds-app01-uat01-eks
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_GITHUB_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Update kubeconfig for EKS
+        run: aws eks update-kubeconfig --name "$EKS_CLUSTER_NAME" --region "$AWS_REGION"
+
+      - name: Apply k8s-dashboard manifests
+        run: kubectl apply -k ./kubernetes-addons/k8s-dashboard
+
+      - name: Show resources
+        run: kubectl get all -n kubernetes-dashboard -o wide || true

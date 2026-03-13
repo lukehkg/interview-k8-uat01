@@ -1,0 +1,16 @@
+# Terraform — never commit .terraform or provider binaries (GitHub 100 MB limit)
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+
+# Local / IDE
+.idea/
+.vscode/
+*.swp
+__pycache__/
+*.pyc
+.env
+.env.local
