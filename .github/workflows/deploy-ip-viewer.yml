@@ -1,5 +1,5 @@
-# Deploy ip-viewer only: build image, push to ECR, apply deploy/services/ip-viewer.
-# Run manually from Actions tab or on push to main when ip-viewer/deploy paths change.
+# Deploy ip-viewer only: build image, push to ECR, apply deploy-blue-green/services/ip-viewer.
+# Run manually from Actions tab or on push to main when ip-viewer or deploy-blue-green paths change.
 name: Deploy ip-viewer
 
 on:
@@ -9,7 +9,7 @@ on:
       - 'app.py'
       - 'Dockerfile'
       - 'requirements.txt'
-      - 'deploy/services/ip-viewer/**'
+      - 'deploy-blue-green/services/ip-viewer/**'
   workflow_dispatch: {}
 
 concurrency:
@@ -81,13 +81,13 @@ jobs:
 
       - name: Apply ip-viewer manifests
         run: |
-          if kubectl apply -k ./deploy/services/ip-viewer; then
-            echo "kubectl apply -k ./deploy/services/ip-viewer succeeded."
+          if kubectl apply -k ./deploy-blue-green/services/ip-viewer; then
+            echo "kubectl apply -k ./deploy-blue-green/services/ip-viewer succeeded."
           else
             echo "::error::First kubectl apply failed (see above)."
             kubectl delete validatingwebhookconfiguration aws-load-balancer-webhook --ignore-not-found=true
             sleep 5
-            if ! kubectl apply -k ./deploy/services/ip-viewer; then
+            if ! kubectl apply -k ./deploy-blue-green/services/ip-viewer; then
               echo "::error::Retry also failed."
               exit 1
             fi

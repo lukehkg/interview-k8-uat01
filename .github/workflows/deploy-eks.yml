@@ -1,7 +1,6 @@
-# Deploy all services defined under deploy/ (currently ip-viewer) to EKS on push or manual.
-# For single-service deploy/cleanup use: Deploy ip-viewer, Deploy api-jwt-demo, Deploy k8s-dashboard,
-# Deploy argocd, or Cleanup service on EKS (manual, choose service).
-name: Build and Deploy to AWS EKS (all from deploy/)
+# Deploy all services defined under deploy-blue-green/ (currently ip-viewer) to EKS on push or manual.
+# For single-service deploy/cleanup use: Deploy ip-viewer, Deploy api-jwt-demo, or Cleanup service on EKS.
+name: Build and Deploy to AWS EKS (all from deploy-blue-green/)
 
 on:
   push:
@@ -10,7 +9,7 @@ on:
       - 'app.py'
       - 'Dockerfile'
       - 'requirements.txt'
-      - 'deploy/**'
+      - 'deploy-blue-green/**'
   workflow_dispatch: {}
 
 concurrency:
@@ -90,20 +89,19 @@ jobs:
 
       - name: Apply Kubernetes manifests
         run: |
-          # Single entry: deploy/kustomization.yaml includes all services under deploy/services/
-          # Do not hide first attempt stderr — operators need the real error if webhook/TLS fails.
-          if kubectl apply -k ./deploy; then
-            echo "kubectl apply -k ./deploy succeeded."
+          # deploy-blue-green/kustomization.yaml includes all services (e.g. services/ip-viewer)
+          if kubectl apply -k ./deploy-blue-green; then
+            echo "kubectl apply -k ./deploy-blue-green succeeded."
           else
-            echo "::error::First kubectl apply -k ./deploy failed with exit $? (output above)."
-            echo "Retrying after removing validating webhook (common fix: aws-load-balancer-controller-ca mismatch)..."
+            echo "::error::First kubectl apply -k ./deploy-blue-green failed (see above)."
+            echo "Retrying after removing validating webhook..."
             kubectl delete validatingwebhookconfiguration aws-load-balancer-webhook --ignore-not-found=true
             sleep 5
-            if ! kubectl apply -k ./deploy; then
-              echo "::error::Retry kubectl apply -k ./deploy also failed."
+            if ! kubectl apply -k ./deploy-blue-green; then
+              echo "::error::Retry kubectl apply -k ./deploy-blue-green also failed."
               exit 1
             fi
-            echo "kubectl apply -k ./deploy succeeded after webhook delete."
+            echo "kubectl apply -k ./deploy-blue-green succeeded after webhook delete."
           fi
 
       - name: Set image on Deployment
