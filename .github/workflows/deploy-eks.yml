@@ -108,12 +108,12 @@ jobs:
 
       - name: Set image on Deployment
         run: |
-          kubectl -n "$K8S_NAMESPACE" set image deployment/ip-viewer ip-viewer="$IMAGE_URI"
+          kubectl -n "$K8S_NAMESPACE" set image deployment/ip-viewer-blue deployment/ip-viewer-green ip-viewer="$IMAGE_URI"
 
       - name: Show Ingress / ALB hostname
         run: |
           echo "ALB DNS (wait until ADDRESS is set):"
           kubectl get ingress -n "$K8S_NAMESPACE" -o wide || true
           echo "--- Ingress describe (events show TG/listener errors) ---"
-          kubectl describe ingress -n "$K8S_NAMESPACE" ip-viewer || true
+          kubectl describe ingress -n "$K8S_NAMESPACE" ip-viewer 2>/dev/null || true
           echo "--- If ALB has no target group: see NO_TARGET_GROUP.md ---"

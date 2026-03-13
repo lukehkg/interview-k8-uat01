@@ -1,13 +1,13 @@
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: ip-viewer
+  name: ip-viewer-blue
   namespace: ip-viewer
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
-    name: ip-viewer
+    name: ip-viewer-blue
   minReplicas: 1
   maxReplicas: 5
   metrics:

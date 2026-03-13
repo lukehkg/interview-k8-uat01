@@ -94,7 +94,9 @@ jobs:
           fi
 
       - name: Set image on Deployment
-        run: kubectl -n "$K8S_NAMESPACE" set image deployment/ip-viewer ip-viewer="$IMAGE_URI"
+        run: |
+          kubectl -n "$K8S_NAMESPACE" set image deployment/ip-viewer-blue ip-viewer="$IMAGE_URI"
+          kubectl -n "$K8S_NAMESPACE" set image deployment/ip-viewer-green ip-viewer="$IMAGE_URI"
 
       - name: Show Ingress / ALB hostname
         run: |

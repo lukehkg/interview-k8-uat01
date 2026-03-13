@@ -5,10 +5,12 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - ingressclass-alb.yaml
-  - deployment.yaml
+  - deployment-blue.yaml
+  - deployment-green.yaml
   - service.yaml
   - ingress.yaml
-  - hpa.yaml
+  - hpa-blue.yaml
+  - hpa-green.yaml
   - pdb.yaml
 # Optional (apply manually, not here — same Ingress name):
 #   ingress-health.yaml  — healthcheck /health

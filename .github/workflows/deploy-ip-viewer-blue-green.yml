@@ -1,0 +1,127 @@
+# Blue-green deploy for ip-viewer: build image, deploy to inactive slot, then switch traffic.
+# Uses deploy-blue-green/services/ip-viewer YAML. Run manually or on push (path filter below).
+name: Deploy ip-viewer (blue-green)
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'app.py'
+      - 'Dockerfile'
+      - 'requirements.txt'
+      - 'deploy-blue-green/services/ip-viewer/**'
+  workflow_dispatch: {}
+
+concurrency:
+  group: deploy-ip-viewer-bg-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  AWS_REGION: eu-west-2
+  ECR_REPOSITORY: ip-viewer
+  EKS_CLUSTER_NAME: txodds-app01-uat01-eks
+  K8S_NAMESPACE: ip-viewer
+
+jobs:
+  blue-green-deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_GITHUB_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build, tag, and push image
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          IMAGE_TAG=${GITHUB_SHA::7}
+          IMAGE_URI="$ECR_REGISTRY/${ECR_REPOSITORY}:$IMAGE_TAG"
+          LATEST_URI="$ECR_REGISTRY/${ECR_REPOSITORY}:latest"
+          echo "Building image: $IMAGE_URI"
+          docker build -t "$IMAGE_URI" -t "$LATEST_URI" .
+          docker push "$IMAGE_URI"
+          docker push "$LATEST_URI"
+          echo "IMAGE_URI=$IMAGE_URI" >> $GITHUB_ENV
+
+      - name: Update kubeconfig for EKS
+        run: aws eks update-kubeconfig --name "$EKS_CLUSTER_NAME" --region "$AWS_REGION"
+
+      - name: Install AWS Load Balancer Controller
+        env:
+          AWS_LBC_ROLE_ARN: ${{ secrets.AWS_LBC_ROLE_ARN }}
+        run: |
+          if [ -z "$AWS_LBC_ROLE_ARN" ]; then
+            echo "Set GitHub secret AWS_LBC_ROLE_ARN"
+            exit 1
+          fi
+          helm repo add eks https://aws.github.io/eks-charts --force-update
+          helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller \
+            -n kube-system \
+            --set clusterName="$EKS_CLUSTER_NAME" \
+            --set serviceAccount.create=true \
+            --set serviceAccount.name=aws-load-balancer-controller \
+            --set "serviceAccount.annotations.eks\.amazonaws\.com/role-arn=$AWS_LBC_ROLE_ARN" \
+            --set keepTLSSecret=true \
+            --wait --timeout 5m
+          kubectl rollout restart deployment -n kube-system -l app.kubernetes.io/name=aws-load-balancer-controller 2>/dev/null || true
+          kubectl rollout status deployment -n kube-system -l app.kubernetes.io/name=aws-load-balancer-controller --timeout=120s 2>/dev/null || true
+
+      - name: Apply blue-green manifests
+        run: |
+          if kubectl apply -k ./deploy-blue-green/services/ip-viewer; then
+            echo "Manifests applied."
+          else
+            kubectl delete validatingwebhookconfiguration aws-load-balancer-webhook --ignore-not-found=true
+            sleep 5
+            kubectl apply -k ./deploy-blue-green/services/ip-viewer
+          fi
+
+      - name: Detect active slot and set inactive
+        id: slot
+        run: |
+          ACTIVE=$(kubectl get svc ip-viewer -n "$K8S_NAMESPACE" -o jsonpath='{.spec.selector.version}' 2>/dev/null || echo "blue")
+          if [ "$ACTIVE" = "blue" ]; then
+            echo "inactive=green" >> $GITHUB_OUTPUT
+            echo "active=blue" >> $GITHUB_OUTPUT
+          else
+            echo "inactive=blue" >> $GITHUB_OUTPUT
+            echo "active=green" >> $GITHUB_OUTPUT
+          fi
+          echo "Current active: $ACTIVE → deploying to inactive slot first"
+
+      - name: Deploy new image to inactive slot
+        run: |
+          INACTIVE="${{ steps.slot.outputs.inactive }}"
+          kubectl -n "$K8S_NAMESPACE" set image deployment/ip-viewer-$INACTIVE ip-viewer="$IMAGE_URI"
+          kubectl -n "$K8S_NAMESPACE" scale deployment ip-viewer-$INACTIVE --replicas=1
+          kubectl -n "$K8S_NAMESPACE" rollout status deployment/ip-viewer-$INACTIVE --timeout=300s
+
+      - name: Switch traffic to new slot
+        run: |
+          INACTIVE="${{ steps.slot.outputs.inactive }}"
+          kubectl -n "$K8S_NAMESPACE" patch svc ip-viewer -p "{\"spec\":{\"selector\":{\"app\":\"ip-viewer\",\"version\":\"$INACTIVE\"}}}"
+          echo "Traffic switched to $INACTIVE"
+
+      - name: Scale down previous active slot
+        run: |
+          ACTIVE="${{ steps.slot.outputs.active }}"
+          kubectl -n "$K8S_NAMESPACE" scale deployment ip-viewer-$ACTIVE --replicas=0
+          echo "Scaled down ip-viewer-$ACTIVE"
+
+      - name: Summary
+        run: |
+          kubectl get deployment,svc -n "$K8S_NAMESPACE" -l app=ip-viewer -o wide
+          kubectl get ingress -n "$K8S_NAMESPACE" -o wide || true
