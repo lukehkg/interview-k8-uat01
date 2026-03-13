@@ -1,6 +1,12 @@
+import os
 from flask import Flask, request, jsonify
 
 app = Flask(__name__)
+
+# Optional backend config (set in EKS via env/ConfigMap/Secret)
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()  # e.g. postgresql://user:pass@host:5432/dbname
+S3_BUCKET = os.environ.get("S3_BUCKET", "").strip()        # e.g. my-bucket (for connection test)
+AWS_REGION = os.environ.get("AWS_REGION", "eu-west-2")
 
 
 def get_client_ip() -> str:
@@ -20,10 +26,56 @@ def get_client_ip() -> str:
     return request.remote_addr or "Unknown"
 
 
+def _check_database() -> dict:
+    """Test backend DB connection if DATABASE_URL is set. Returns status dict."""
+    if not DATABASE_URL:
+        return {"status": "not_configured", "message": "DATABASE_URL not set"}
+    try:
+        import psycopg2
+        # Strip schema for psycopg2 (postgresql://...)
+        conn = psycopg2.connect(DATABASE_URL, connect_timeout=3)
+        conn.close()
+        return {"status": "ok", "message": "connected"}
+    except ImportError:
+        return {"status": "error", "message": "psycopg2 not installed"}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+def _check_s3() -> dict:
+    """Test S3 access if S3_BUCKET is set. Uses IRSA or default credential chain."""
+    if not S3_BUCKET:
+        return {"status": "not_configured", "message": "S3_BUCKET not set"}
+    try:
+        import boto3
+        client = boto3.client("s3", region_name=AWS_REGION)
+        client.head_bucket(Bucket=S3_BUCKET)
+        return {"status": "ok", "message": "accessible", "bucket": S3_BUCKET}
+    except ImportError:
+        return {"status": "error", "message": "boto3 not installed"}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
 @app.route("/health", methods=["GET"])
 def health():
     """ALB/K8s probes — return 200 JSON."""
     return jsonify({"status": "ok"}), 200
+
+
+@app.route("/status", methods=["GET"])
+def backend_status():
+    """
+    Test backend database and S3 connectivity. Use for debugging EKS pod → RDS/S3.
+    Set DATABASE_URL and/or S3_BUCKET (and AWS_REGION) via env to enable checks.
+    """
+    database = _check_database()
+    s3 = _check_s3()
+    return jsonify({
+        "app": "ip-viewer",
+        "database": database,
+        "s3": s3,
+    }), 200
 
 
 @app.route("/", methods=["GET"])
