@@ -1,15 +1,8 @@
 # Deploy ip-viewer only: build image, push to ECR, apply deploy-blue-green/services/ip-viewer.
-# Run manually from Actions tab or on push to main when ip-viewer or deploy-blue-green paths change.
+# Manual only — use "Deploy ip-viewer (blue-green)" for push-triggered deploys (single workflow on app.py change).
 name: Deploy ip-viewer
 
 on:
-  push:
-    branches: [main, master]
-    paths:
-      - 'app.py'
-      - 'Dockerfile'
-      - 'requirements.txt'
-      - 'deploy-blue-green/services/ip-viewer/**'
   workflow_dispatch: {}
 
 concurrency:

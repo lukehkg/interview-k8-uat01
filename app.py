@@ -37,7 +37,7 @@ def show_ip():
         f"""
         <html>
             <head>
-                <title>IP ver1.0</title>
+                <title>IP ver 1.2</title>
                 <style>
                     body {{
                         font-family: Arial, sans-serif;
@@ -80,7 +80,7 @@ def show_ip():
             </head>
             <body>
                 <div class="card">
-                    <h1>Your public IP address is</h1>
+                    <h1>Client IP address v1.2</h1>
                     <div class="ip">{client_ip}</div>
                     <div class="hint">Send <code>Accept: application/json</code> header for JSON output.</div>
                 </div>

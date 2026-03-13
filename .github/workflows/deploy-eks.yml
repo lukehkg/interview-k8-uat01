@@ -1,14 +1,11 @@
-# Deploy all services defined under deploy-blue-green/ (currently ip-viewer) to EKS on push or manual.
-# For single-service deploy/cleanup use: Deploy ip-viewer, Deploy api-jwt-demo, or Cleanup service on EKS.
+# Deploy all services under deploy-blue-green/ to EKS. Runs on manifest/structure changes only (not app.py).
+# App code changes trigger "Deploy ip-viewer (blue-green)" only, so you get one deploy per push.
 name: Build and Deploy to AWS EKS (all from deploy-blue-green/)
 
 on:
   push:
     branches: [main, master]
     paths:
-      - 'app.py'
-      - 'Dockerfile'
-      - 'requirements.txt'
       - 'deploy-blue-green/**'
   workflow_dispatch: {}
 
