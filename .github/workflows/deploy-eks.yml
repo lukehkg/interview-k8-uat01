@@ -63,6 +63,18 @@ jobs:
         run: |
           aws eks update-kubeconfig --name "$EKS_CLUSTER_NAME" --region "$AWS_REGION"
 
+      - name: Unblock Terminating namespace ip-viewer (if stuck)
+        run: |
+          if kubectl get namespace "$K8S_NAMESPACE" -o jsonpath='{.metadata.deletionTimestamp}' 2>/dev/null | grep -q .; then
+            echo "Namespace $K8S_NAMESPACE is stuck Terminating; removing finalizers..."
+            for ing in $(kubectl get ingress -n "$K8S_NAMESPACE" -o name 2>/dev/null); do
+              kubectl get $ing -n "$K8S_NAMESPACE" -o json | jq 'del(.metadata.finalizers)' | kubectl replace -f - 2>/dev/null || true
+            done
+            kubectl get namespace "$K8S_NAMESPACE" -o json | jq 'del(.spec.finalizers)' | kubectl replace --raw "/api/v1/namespaces/$K8S_NAMESPACE/finalize" -f -
+            echo "Finalize sent. Waiting for namespace to clear..."
+            sleep 15
+          fi
+
       - name: Install AWS Load Balancer Controller
         env:
           AWS_LBC_ROLE_ARN: ${{ secrets.AWS_LBC_ROLE_ARN }}
