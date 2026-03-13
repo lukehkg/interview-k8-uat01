@@ -26,14 +26,15 @@ def get_client_ip() -> str:
     return request.remote_addr or "Unknown"
 
 
-def _check_database() -> dict:
-    """Test backend DB connection if DATABASE_URL is set. Returns status dict."""
-    if not DATABASE_URL:
-        return {"status": "not_configured", "message": "DATABASE_URL not set"}
+def _check_database(url_override: str | None = None) -> dict:
+    """Test backend DB connection. Uses url_override if provided, else env DATABASE_URL."""
+    url = (url_override or DATABASE_URL or "").strip()
+    if not url:
+        return {"status": "not_configured", "message": "DATABASE_URL not set and no URL provided"}
     try:
         import psycopg2
         # Strip schema for psycopg2 (postgresql://...)
-        conn = psycopg2.connect(DATABASE_URL, connect_timeout=3)
+        conn = psycopg2.connect(url, connect_timeout=3)
         conn.close()
         return {"status": "ok", "message": "connected"}
     except ImportError:
@@ -42,15 +43,16 @@ def _check_database() -> dict:
         return {"status": "error", "message": str(e)}
 
 
-def _check_s3() -> dict:
-    """Test S3 access if S3_BUCKET is set. Uses IRSA or default credential chain."""
-    if not S3_BUCKET:
-        return {"status": "not_configured", "message": "S3_BUCKET not set"}
+def _check_s3(bucket_override: str | None = None) -> dict:
+    """Test S3 access. Uses bucket_override if provided, else env S3_BUCKET. Uses IRSA/default creds."""
+    bucket = (bucket_override or S3_BUCKET or "").strip()
+    if not bucket:
+        return {"status": "not_configured", "message": "S3_BUCKET not set and no bucket provided"}
     try:
         import boto3
         client = boto3.client("s3", region_name=AWS_REGION)
-        client.head_bucket(Bucket=S3_BUCKET)
-        return {"status": "ok", "message": "accessible", "bucket": S3_BUCKET}
+        client.head_bucket(Bucket=bucket)
+        return {"status": "ok", "message": "accessible", "bucket": bucket}
     except ImportError:
         return {"status": "error", "message": "boto3 not installed"}
     except Exception as e:
@@ -78,18 +80,44 @@ def backend_status():
     }), 200
 
 
-@app.route("/", methods=["GET"])
+@app.route("/", methods=["GET", "POST"])
 def show_ip():
     client_ip = get_client_ip()
-    # Simple HTML response; also include JSON variant for programmatic use
-    if request.accept_mimetypes.best == "application/json":
+
+    # JSON variant for programmatic use
+    if request.method == "GET" and request.accept_mimetypes.best == "application/json":
         return jsonify({"ip": client_ip})
 
-    return (
-        f"""
+    # Handle form submission for DB/S3 tests
+    db_url_input = ""
+    s3_bucket_input = ""
+    db_result = None
+    s3_result = None
+
+    if request.method == "POST":
+        db_url_input = request.form.get("db_url", "").strip()
+        s3_bucket_input = request.form.get("s3_bucket", "").strip()
+        db_result = _check_database(db_url_input or None)
+        s3_result = _check_s3(s3_bucket_input or None)
+
+    # Fall back to env defaults for placeholders
+    db_placeholder = db_url_input or DATABASE_URL or "mysql://user:pass@host:3306/dbname"
+    s3_placeholder = s3_bucket_input or S3_BUCKET or "my-test-bucket"
+
+    def _fmt_status(res: dict | None) -> str:
+        if not res:
+            return "Not checked yet"
+        status = res.get("status", "unknown")
+        msg = res.get("message", "")
+        extra = ""
+        if res is s3_result and res.get("bucket"):
+            extra = f" (bucket: {res['bucket']})"
+        return f"{status}: {msg}{extra}"
+
+    html = f"""
         <html>
             <head>
-                <title>IP ver 1.2</title>
+                <title>IP + Backend status</title>
                 <style>
                     body {{
                         font-family: Arial, sans-serif;
@@ -106,42 +134,113 @@ def show_ip():
                         padding: 2rem 3rem;
                         border-radius: 0.75rem;
                         box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
-                        text-align: center;
                         border: 1px solid #1f2937;
+                        max-width: 720px;
+                        width: 100%;
                     }}
                     h1 {{
-                        margin-bottom: 0.75rem;
-                        font-size: 1.75rem;
+                        margin-bottom: 0.5rem;
+                        font-size: 1.6rem;
                     }}
                     .ip {{
                         font-family: "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-                        font-size: 1.5rem;
-                        padding: 0.5rem 1rem;
+                        font-size: 1.3rem;
+                        padding: 0.4rem 0.8rem;
                         border-radius: 0.5rem;
                         background: #0b1120;
                         border: 1px solid #1d283a;
                         display: inline-block;
+                        margin-top: 0.25rem;
+                    }}
+                    .section-title {{
+                        margin-top: 1.5rem;
+                        margin-bottom: 0.5rem;
+                        font-size: 1.1rem;
+                        font-weight: 600;
+                    }}
+                    form {{
                         margin-top: 0.5rem;
+                        display: grid;
+                        gap: 0.75rem;
+                    }}
+                    label {{
+                        display: block;
+                        font-size: 0.9rem;
+                        margin-bottom: 0.25rem;
+                    }}
+                    input[type="text"] {{
+                        width: 100%;
+                        padding: 0.5rem 0.6rem;
+                        border-radius: 0.375rem;
+                        border: 1px solid #1f2937;
+                        background: #020617;
+                        color: #e5e7eb;
+                    }}
+                    .status {{
+                        font-size: 0.85rem;
+                        margin-top: 0.25rem;
+                        color: #9ca3af;
+                    }}
+                    .status span.ok {{ color: #22c55e; }}
+                    .status span.error {{ color: #f97316; }}
+                    .status span.not_configured {{ color: #9ca3af; }}
+                    button {{
+                        margin-top: 0.75rem;
+                        padding: 0.5rem 1.25rem;
+                        border-radius: 0.5rem;
+                        border: none;
+                        background: #2563eb;
+                        color: white;
+                        font-weight: 600;
+                        cursor: pointer;
+                    }}
+                    button:hover {{
+                        background: #1d4ed8;
                     }}
                     .hint {{
-                        margin-top: 1rem;
-                        font-size: 0.85rem;
+                        margin-top: 0.75rem;
+                        font-size: 0.8rem;
                         color: #9ca3af;
                     }}
                 </style>
             </head>
             <body>
                 <div class="card">
-                    <h1>Client IP address v1.2</h1>
+                    <h1>Client IP address</h1>
                     <div class="ip">{client_ip}</div>
-                    <div class="hint">Send <code>Accept: application/json</code> header for JSON output.</div>
+                    <div class="section-title">Backend connection test</div>
+                    <form method="post">
+                        <div>
+                            <label for="db_url">Database URL (optional)</label>
+                            <input type="text" id="db_url" name="db_url" value="{db_url_input}" placeholder="{db_placeholder}">
+                            <div class="status">
+                                DB status:
+                                <span class="{(db_result or {}).get('status', 'not_checked')}">
+                                    {_fmt_status(db_result)}
+                                </span>
+                            </div>
+                        </div>
+                        <div>
+                            <label for="s3_bucket">S3 bucket name (optional)</label>
+                            <input type="text" id="s3_bucket" name="s3_bucket" value="{s3_bucket_input}" placeholder="{s3_placeholder}">
+                            <div class="status">
+                                S3 status:
+                                <span class="{(s3_result or {}).get('status', 'not_checked')}">
+                                    {_fmt_status(s3_result)}
+                                </span>
+                            </div>
+                        </div>
+                        <button type="submit">Run checks</button>
+                    </form>
+                    <div class="hint">
+                        Leave fields empty to use pod env vars (DATABASE_URL / S3_BUCKET), or enter values to test manually.
+                    </div>
                 </div>
             </body>
         </html>
-        """,
-        200,
-        {"Content-Type": "text/html; charset=utf-8"},
-    )
+    """
+
+    return html, 200, {"Content-Type": "text/html; charset=utf-8"}
 
 
 if __name__ == "__main__":
