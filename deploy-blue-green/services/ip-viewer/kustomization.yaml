@@ -10,7 +10,7 @@ resources:
   - service.yaml
   - ingress.yaml
   - hpa-blue.yaml
-  - hpa-green.yaml
+  # hpa-green omitted: HPA does not allow minReplicas 0 with Resource metrics; workflow scales green 0/1
   - pdb.yaml
 # Optional (apply manually, not here — same Ingress name):
 #   ingress-health.yaml  — healthcheck /health
