@@ -117,7 +117,7 @@ def show_ip():
     html = f"""
         <html>
             <head>
-                <title>IP + Backend status ver1.5</title>
+                <title>IP + Backend status ver1.6</title>
                 <style>
                     body {{
                         font-family: Arial, sans-serif;
@@ -206,7 +206,7 @@ def show_ip():
             </head>
             <body>
                 <div class="card">
-                    <h1>Client IP address</h1>
+                    <h1>Client IP address v1.6</h1>
                     <div class="ip">{client_ip}</div>
                     <div class="section-title">Backend connection test</div>
                     <form method="post">
