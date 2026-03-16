@@ -117,7 +117,7 @@ def show_ip():
     html = f"""
         <html>
             <head>
-                <title>IP + Backend status</title>
+                <title>IP + Backend status ver1.5</title>
                 <style>
                     body {{
                         font-family: Arial, sans-serif;
