@@ -118,7 +118,7 @@ jobs:
         run: |
           INACTIVE="${{ steps.slot.outputs.inactive }}"
           kubectl -n "$K8S_NAMESPACE" set image deployment/ip-viewer-$INACTIVE ip-viewer="$IMAGE_URI"
-          kubectl -n "$K8S_NAMESPACE" scale deployment ip-viewer-$INACTIVE --replicas=1
+          kubectl -n "$K8S_NAMESPACE" scale deployment ip-viewer-$INACTIVE --replicas=2
           kubectl -n "$K8S_NAMESPACE" rollout status deployment/ip-viewer-$INACTIVE --timeout=300s
 
       - name: Switch traffic to new slot
